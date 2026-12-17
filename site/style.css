@@ -193,6 +193,23 @@ main { flex: 1; min-height: 0; }
 .aug .stats div:last-child { color: var(--muted); font-size: 12px; }
 .aug .desc { grid-column: 2 / 4; color: #b8bfcd; font-size: 13px; line-height: 1.5; }
 .aug.dim { opacity: .45; }
+.aug[data-id] { cursor: help; }
+.aug-tip {
+  position: fixed; z-index: 50; left: 0; top: 0; width: max-content; max-width: 380px;
+  padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--line);
+  background: #11141b; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); pointer-events: none;
+}
+.aug-tip[hidden] { display: none; }
+.aug-tip.r1 { border-color: var(--silver); }
+.aug-tip.r4 { border-color: var(--goldtier); }
+.aug-tip.r8 { border-color: var(--prism); }
+.aug-tip .tip-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 15px; }
+.aug-tip .tip-head img { width: 28px; height: 28px; border-radius: 5px; }
+.aug-tip .rar { font-size: 12px; }
+.aug-tip.r1 .rar { color: var(--silver); }
+.aug-tip.r4 .rar { color: var(--goldtier); }
+.aug-tip.r8 .rar { color: var(--prism); }
+.aug-tip .desc { color: #c9cfdb; font-size: 13px; line-height: 1.55; }
 td.lb { color: var(--muted); }
 
 /* 精簡模式 */

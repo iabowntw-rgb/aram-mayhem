@@ -169,6 +169,63 @@
     return out.innerHTML;
   }
 
+  // ---------------- 符文說明浮動框（滑鼠移到符文上顯示完整說明；觸控裝置點一下顯示）
+  const augTip = document.createElement("div");
+  augTip.className = "aug-tip";
+  augTip.hidden = true;
+  document.body.appendChild(augTip);
+  let tipFor = null;
+  let lastPointer = "mouse";
+
+  function showAugTip(row, x, y) {
+    if (tipFor !== row) {
+      const info = state.augs && state.augs[row.dataset.id];
+      if (!info) return hideAugTip();
+      augTip.className = `aug-tip r${info.rarity}`;
+      augTip.innerHTML = `
+        <div class="tip-head"><img src="${esc(info.icon)}" alt=""><b>${esc(info.name)}</b><span class="rar">${RARITY[info.rarity] || ""}</span></div>
+        <div class="desc">${richText(info.tooltip || info.desc) || "（沒有說明）"}</div>`;
+      augTip.hidden = false;
+      tipFor = row;
+    }
+    placeAugTip(x, y);
+  }
+  function placeAugTip(x, y) {
+    // 根元素有 zoom：滑鼠座標與 getBoundingClientRect 是畫面像素，寫回 style 時要除以縮放倍率
+    const z = SCALE[settings.scale] || 1, gap = 16, pad = 8;
+    const r = augTip.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let left = x + gap;
+    if (left + r.width > vw - pad) left = x - gap - r.width;
+    left = Math.max(pad, Math.min(left, vw - pad - r.width));
+    let top = y + gap;
+    if (top + r.height > vh - pad) top = y - gap - r.height;
+    top = Math.max(pad, Math.min(top, vh - pad - r.height));
+    augTip.style.left = `${left / z}px`;
+    augTip.style.top = `${top / z}px`;
+  }
+  function hideAugTip() {
+    if (augTip.hidden) return;
+    augTip.hidden = true;
+    tipFor = null;
+  }
+  const augRowOf = t => (t instanceof Element ? t.closest(".aug[data-id]") : null);
+  document.addEventListener("pointerdown", e => { lastPointer = e.pointerType || "mouse"; }, true);
+  document.addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse") return;
+    const row = augRowOf(e.target);
+    if (row) showAugTip(row, e.clientX, e.clientY); else hideAugTip();
+  });
+  document.addEventListener("click", e => {
+    if (lastPointer === "mouse") return;
+    const row = augRowOf(e.target);
+    if (row && row !== tipFor) showAugTip(row, e.clientX, e.clientY); else hideAugTip();
+  });
+  document.documentElement.addEventListener("mouseleave", hideAugTip);
+  window.addEventListener("scroll", hideAugTip, true);
+  window.addEventListener("hashchange", hideAugTip);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hideAugTip(); });
+
   // ---------------- 搜尋
   const searchEl = $("#search");
   const suggestEl = $("#suggest");
@@ -414,7 +471,7 @@
       list.innerHTML = `<div class="aug-grid">${rows.map(a => {
         const desc = settings.descMode === "off" ? "" :
           `<div class="desc">${richText(settings.descMode === "full" ? (a.info.tooltip || a.info.desc) : a.info.desc)}</div>`;
-        return `<div class="aug r${a.info.rarity} ${a.pop < 0.5 ? "dim" : ""}">
+        return `<div class="aug r${a.info.rarity} ${a.pop < 0.5 ? "dim" : ""}" data-id="${esc(a.id)}">
           <img src="${esc(a.info.icon)}" alt="" loading="lazy">
           <div class="name"><span class="tier t${a.tier}" title="OP.GG 評級">${a.tier}</span>${esc(a.info.name)}<span class="rar">${RARITY[a.info.rarity] || ""}</span></div>
           <div class="stats"><div>選用 ${pct(a.pop)}</div><div>表現 ${a.perf.toFixed(1)}</div></div>
