@@ -268,6 +268,19 @@ def main():
             failed.append(key)
             print(f"[{i}/{len(targets)}] {key} 失敗：{e}", flush=True)
 
+    # 每個符文在所有英雄中的最高選用率：全部英雄都幾乎沒人選，多半是這個版本已經移除的符文
+    max_pop = {}
+    for c in champs:
+        d = load(os.path.join("champions", f"{c['key']}.json"), {})
+        for a in d.get("augments", []):
+            k = str(a["id"])
+            max_pop[k] = max(max_pop.get(k, 0), a.get("pop") or 0)
+    for k, a in augs.items():
+        if k in max_pop:
+            a["maxPop"] = max_pop[k]
+        else:
+            a.pop("maxPop", None)
+
     write_json(os.path.join(out, "items.json"), items)
     write_json(os.path.join(out, "augments.json"), augs)
     old = {c["key"]: c for c in load("index.json", {}).get("champions", [])}

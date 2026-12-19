@@ -209,6 +209,8 @@ main { flex: 1; min-height: 0; }
 .aug-tip.r1 .rar { color: var(--silver); }
 .aug-tip.r4 .rar { color: var(--goldtier); }
 .aug-tip.r8 .rar { color: var(--prism); }
+.aug .gone { font-size: 11px; font-weight: 500; color: var(--bad-2); border: 1px solid #5a3438; border-radius: 4px; padding: 0 5px; }
+.aug-tip .tip-gone { color: var(--bad-2); font-size: 12px; margin-bottom: 6px; }
 .aug-tip .desc { color: #c9cfdb; font-size: 13px; line-height: 1.55; }
 td.lb { color: var(--muted); }
 

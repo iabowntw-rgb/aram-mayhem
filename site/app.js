@@ -5,13 +5,16 @@
   const app = $("#app");
   const RARITY = { 1: "銀", 4: "金", 8: "稜鏡" };
   const LOW_GAMES = 5; // 少於這個場數的列會變淡
+  const RARE_POP = 0.1; // 選用率低於這個百分比視為樣本太少：不顯示表現分數，「隱藏沒人選的」會濾掉
+  // 所有英雄的選用率都低於門檻：這個版本多半已經選不到
+  const isGone = info => info.maxPop != null && info.maxPop < RARE_POP;
 
   // ---------------- 設定（每位使用者存在自己的瀏覽器）
   const DEFAULTS = {
     descMode: "short",   // off | short | full
     rarity: "all",       // all | 1 | 4 | 8
     augSort: "opgg",     // opgg | pop | perf
-    hideRare: true,      // 隱藏選用率 0 的符文
+    hideRare: true,      // 隱藏選用率低於 RARE_POP 的符文
     itemSort: "pick",    // pick | win | play
     minGames: 1,
     show: { aug: true, item: true, skill: true },
@@ -121,6 +124,7 @@
     return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
   const pct = v => `${(+v).toFixed(1)}%`;
+  const augPct = v => (v > 0 && v < RARE_POP ? `<${RARE_POP}%` : pct(v));
   function winClass(w, play) {
     if (!play) return "";
     if (w >= 55) return "w-good";
@@ -184,6 +188,7 @@
       augTip.className = `aug-tip r${info.rarity}`;
       augTip.innerHTML = `
         <div class="tip-head"><img src="${esc(info.icon)}" alt=""><b>${esc(info.name)}</b><span class="rar">${RARITY[info.rarity] || ""}</span></div>
+        ${isGone(info) ? `<div class="tip-gone">所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到。</div>` : ""}
         <div class="desc">${richText(info.tooltip || info.desc) || "（沒有說明）"}</div>`;
       augTip.hidden = false;
       tipFor = row;
@@ -443,7 +448,7 @@
         <span class="lbl">排序</span>${seg("augSort", [["opgg", "評級"], ["pop", "選用率"], ["perf", "表現"]])}
         <span class="lbl">說明</span>${seg("descMode", [["off", "隱藏"], ["short", "簡要"], ["full", "完整"]])}
         <input type="search" id="augQ" placeholder="篩選符文…">
-        <label><input type="checkbox" id="hideRare" ${settings.hideRare ? "checked" : ""}>隱藏沒人選的</label>
+        <label title="隱藏選用率低於 ${RARE_POP}% 的符文，包括這個版本可能已經移除的"><input type="checkbox" id="hideRare" ${settings.hideRare ? "checked" : ""}>隱藏沒人選的</label>
       </div>
       <div class="panel-body" id="augList"></div>
       <div class="note">表現分數為 OP.GG 自訂指標，越高越好；選用率越低，數字越不可靠。</div>`;
@@ -462,10 +467,13 @@
       const q = $("#augQ").value.trim();
       let rows = c.augments.map(a => ({ ...a, info: state.augs[a.id] })).filter(a => a.info);
       if (settings.rarity !== "all") rows = rows.filter(a => a.info.rarity === settings.rarity);
-      if (settings.hideRare) rows = rows.filter(a => a.pop > 0);
+      if (settings.hideRare) rows = rows.filter(a => a.pop >= RARE_POP && !isGone(a.info));
       if (q) rows = rows.filter(a => a.info.name.includes(q) || (a.info.desc || "").includes(q));
       if (settings.augSort === "pop") rows.sort((a, b) => b.pop - a.pop);
-      else if (settings.augSort === "perf") rows.sort((a, b) => b.perf - a.perf);
+      else if (settings.augSort === "perf") {
+        const perfKey = a => (a.pop >= RARE_POP ? a.perf : -Infinity); // 樣本太少的排最後
+        rows.sort((a, b) => perfKey(b) - perfKey(a));
+      }
       const list = $("#augList");
       if (!rows.length) { list.innerHTML = `<div class="empty">沒有符合的強化符文</div>`; return; }
       list.innerHTML = `<div class="aug-grid">${rows.map(a => {
@@ -473,8 +481,10 @@
           `<div class="desc">${richText(settings.descMode === "full" ? (a.info.tooltip || a.info.desc) : a.info.desc)}</div>`;
         return `<div class="aug r${a.info.rarity} ${a.pop < 0.5 ? "dim" : ""}" data-id="${esc(a.id)}">
           <img src="${esc(a.info.icon)}" alt="" loading="lazy">
-          <div class="name"><span class="tier t${a.tier}" title="OP.GG 評級">${a.tier}</span>${esc(a.info.name)}<span class="rar">${RARITY[a.info.rarity] || ""}</span></div>
-          <div class="stats"><div>選用 ${pct(a.pop)}</div><div>表現 ${a.perf.toFixed(1)}</div></div>
+          <div class="name"><span class="tier t${a.tier}" title="OP.GG 評級">${a.tier}</span>${esc(a.info.name)}<span class="rar">${RARITY[a.info.rarity] || ""}</span>${isGone(a.info) ? `<span class="gone" title="所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到">可能已移除</span>` : ""}</div>
+          <div class="stats"><div>選用 ${augPct(a.pop)}</div>${a.pop >= RARE_POP
+            ? `<div>表現 ${a.perf.toFixed(1)}</div>`
+            : `<div title="選用率低於 ${RARE_POP}%，樣本太少，表現分數沒有參考價值">表現 —</div>`}</div>
           ${desc}</div>`;
       }).join("")}</div>`;
     }
