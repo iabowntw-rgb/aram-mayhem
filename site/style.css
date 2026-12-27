@@ -193,7 +193,13 @@ main { flex: 1; min-height: 0; }
 .aug .stats div:last-child { color: var(--muted); font-size: 12px; }
 .aug .desc { grid-column: 2 / 4; color: #b8bfcd; font-size: 13px; line-height: 1.5; }
 .aug.dim { opacity: .45; }
-.aug[data-id] { cursor: help; }
+[data-tip] { cursor: help; }
+.head-spells { display: flex; gap: 8px; }
+.head-spells .hs { position: relative; }
+.champ-head .head-spells img { width: 40px; height: 40px; border-radius: 6px; border: 1px solid var(--line); }
+.champ-head .head-spells .hs:hover img { border-color: var(--accent); }
+.head-spells span { position: absolute; right: -3px; bottom: -3px; min-width: 16px; padding: 0 3px; font-size: 10px; line-height: 15px; text-align: center; font-weight: 700; color: var(--text); background: #0b0d12; border: 1px solid var(--line); border-radius: 4px; }
+.compact .champ-head .head-spells img { width: 30px; height: 30px; }
 .aug-tip {
   position: fixed; z-index: 50; left: 0; top: 0; width: max-content; max-width: 380px;
   padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--line);
@@ -211,6 +217,22 @@ main { flex: 1; min-height: 0; }
 .aug-tip.r8 .rar { color: var(--prism); }
 .aug .gone { font-size: 11px; font-weight: 500; color: var(--bad-2); border: 1px solid #5a3438; border-radius: 4px; padding: 0 5px; }
 .aug-tip .tip-gone { color: var(--bad-2); font-size: 12px; margin-bottom: 6px; }
+.aug .has-build { font-size: 11px; font-weight: 500; color: #8fdcb5; border: 1px solid #2f5a45; border-radius: 4px; padding: 0 5px; text-decoration: none; }
+.aug .has-build:hover { border-color: var(--good); }
+.aug-tip .tip-build { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.aug-tip .tip-build-h { color: var(--good-2); font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.aug-tip .tip-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.aug-tip .tip-items span { width: 56px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.aug-tip .tip-items img { width: 36px; height: 36px; border-radius: 5px; border: 1px solid var(--line); }
+.aug-tip .tip-items small { font-size: 11px; line-height: 1.25; text-align: center; color: #c9cfdb; }
+.aug-tip .tip-note { margin-top: 6px; font-size: 12px; color: #c9cfdb; }
+.aug-tip .tip-src { margin-top: 4px; font-size: 11px; color: var(--muted); }
+.aug-tip .gold { font-size: 12px; color: var(--goldtier); font-weight: 500; }
+.aug-tip .tip-plain { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.aug-tip .skey { font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 4px; background: #22304a; color: var(--text); border: 1px solid var(--accent); }
+.aug-tip .tip-facts { color: var(--muted); font-size: 12px; margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.desc .k-stats { color: var(--text); }
+.desc .k-passive, .desc .k-active, .desc .k-raritylegendary { color: #f0c200; font-weight: 600; }
 .aug-tip .desc { color: #c9cfdb; font-size: 13px; line-height: 1.55; }
 td.lb { color: var(--muted); }
 

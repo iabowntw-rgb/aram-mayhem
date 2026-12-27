@@ -15,6 +15,7 @@ import urllib.request
 from datetime import datetime, timezone
 
 BASE = "https://op.gg/zh-tw/lol/modes/aram-mayhem"
+DDRAGON = "https://ddragon.leagueoflegends.com"  # Riot 官方資料：裝備與技能的說明文字
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")
 
@@ -179,6 +180,58 @@ def parse_augments(html, aug_dict):
     return []
 
 
+# ---------------------------------------------------------------- Riot 官方資料（Data Dragon）
+
+def ddragon_version(patch):
+    """找出對應 OP.GG 版本（例如 16.24）的 Data Dragon 版本，找不到就用最新版。"""
+    versions = json.loads(fetch(f"{DDRAGON}/api/versions.json"))
+    return next((v for v in versions if patch and v.startswith(f"{patch}.")), versions[0])
+
+
+def enrich_items(items, ver):
+    """把官方的價格、簡述與說明併進 items.json。"""
+    data = json.loads(fetch(f"{DDRAGON}/cdn/{ver}/data/zh_TW/item.json"))["data"]
+    for k, it in items.items():
+        d = data.get(k)
+        if not d:
+            continue
+        it["gold"] = d.get("gold", {}).get("total")
+        it["plain"] = d.get("plaintext", "")
+        it["desc"] = d.get("description", "")
+
+
+def champion_ids(ver):
+    """OP.GG 英雄 key（小寫）→ Data Dragon 英雄 id，例如 kaisa → Kaisa。"""
+    data = json.loads(fetch(f"{DDRAGON}/cdn/{ver}/data/zh_TW/champion.json"))["data"]
+    return {cid.lower(): cid for cid in data}
+
+
+def fetch_spells(cid, ver):
+    """英雄的被動與 Q/W/E/R：名稱、圖示、說明、冷卻、消耗、距離。"""
+    d = json.loads(fetch(f"{DDRAGON}/cdn/{ver}/data/zh_TW/champion/{cid}.json"))["data"][cid]
+    img = f"{DDRAGON}/cdn/{ver}/img"
+    p = d["passive"]
+    spells = [{"key": "P", "name": p["name"], "image": f"{img}/passive/{p['image']['full']}", "desc": p["description"]}]
+    partype = d.get("partype") or ""
+    for key, s in zip("QWER", d["spells"]):
+        cost = s.get("costBurn") or ""
+        if cost in ("", "0"):
+            cost = ""
+            res = s.get("resource") or ""
+            if res and "{{" not in res:
+                cost = res
+        elif partype:
+            cost = f"{cost} {partype}"
+        rng = s.get("rangeBurn") or ""
+        spells.append({
+            "key": key, "name": s["name"], "image": f"{img}/spell/{s['image']['full']}", "desc": s.get("description", ""),
+            "cd": "" if s.get("cooldownBurn") in (None, "0") else s["cooldownBurn"],
+            "cost": cost,
+            "range": "" if rng in ("self", "25000", "0") else rng,
+        })
+    return spells
+
+
 def parse_skills(html):
     for node in rsc_nodes(html):
         for d in walk(node):
@@ -246,6 +299,13 @@ def main():
     items = load("items.json", {})
     augs = load("augments.json", {})
     failed = []
+    try:
+        ver = ddragon_version(patch)
+        cids = champion_ids(ver)
+        print(f"Data Dragon 版本 {ver}", flush=True)
+    except Exception as e:  # noqa: BLE001  官方資料抓不到時，只是少了說明文字
+        ver, cids = None, {}
+        print(f"Data Dragon 讀取失敗：{e}", flush=True)
 
     for i, c in enumerate(targets, 1):
         key = c["key"]
@@ -256,11 +316,17 @@ def main():
             time.sleep(args.delay)
             sk = parse_skills(fetch(f"{BASE}/{key}/skills"))
             time.sleep(args.delay)
+            spells = []
+            if key in cids:
+                try:
+                    spells = fetch_spells(cids[key], ver)
+                except Exception as e:  # noqa: BLE001
+                    print(f"  {key} 技能說明讀取失敗：{e}", flush=True)
             # 由「場數 ÷ 選用率」推算這隻英雄的總場數
             top = max(it["items"], key=lambda r: r["play"], default=None)
             games = round(top["play"] * 100 / top["pick"]) if top and top["pick"] else None
             write_json(os.path.join(out, "champions", f"{key}.json"), {
-                **c, **it, "augments": au, "skills": sk, "sample": games,
+                **c, **it, "augments": au, "skills": sk, "spells": spells, "sample": games,
             })
             c["sample"] = games
             print(f"[{i}/{len(targets)}] {c['name']} ({key}) 符文 {len(au)}、裝備 {len(it['items'])}", flush=True)
@@ -281,6 +347,11 @@ def main():
         else:
             a.pop("maxPop", None)
 
+    if ver:
+        try:
+            enrich_items(items, ver)
+        except Exception as e:  # noqa: BLE001
+            print(f"裝備說明讀取失敗：{e}", flush=True)
     write_json(os.path.join(out, "items.json"), items)
     write_json(os.path.join(out, "augments.json"), augs)
     old = {c["key"]: c for c in load("index.json", {}).get("champions", [])}

@@ -135,6 +135,12 @@
   }
   const itemImg = id => state.items[id]?.image || "";
   const itemName = id => state.items[id]?.name || `#${id}`;
+  // 這隻英雄拿到這個符文時的推薦出裝（builds.js）
+  const augBuild = (augId, champKey) => {
+    const b = (window.AUG_BUILDS || {})[augId];
+    const champ = b && b.champs[champKey];
+    return champ ? { ...champ, source: b.source } : null;
+  };
 
   // 把 OP.GG 說明裡的遊戲標籤轉成安全的 HTML：只保留文字、換行與上色用的 span
   function richText(src) {
@@ -173,7 +179,8 @@
     return out.innerHTML;
   }
 
-  // ---------------- 符文說明浮動框（滑鼠移到符文上顯示完整說明；觸控裝置點一下顯示）
+  // ---------------- 說明浮動框：強化符文、裝備、技能共用
+  // 元素加上 data-tip="aug:ID" / "item:ID" / "spell:P|Q|W|E|R" 即可；滑鼠移入顯示，觸控裝置點一下顯示
   const augTip = document.createElement("div");
   augTip.className = "aug-tip";
   augTip.hidden = true;
@@ -181,17 +188,56 @@
   let tipFor = null;
   let lastPointer = "mouse";
 
-  function showAugTip(row, x, y) {
-    if (tipFor !== row) {
-      const info = state.augs && state.augs[row.dataset.id];
-      if (!info) return hideAugTip();
-      augTip.className = `aug-tip r${info.rarity}`;
-      augTip.innerHTML = `
-        <div class="tip-head"><img src="${esc(info.icon)}" alt=""><b>${esc(info.name)}</b><span class="rar">${RARITY[info.rarity] || ""}</span></div>
-        ${isGone(info) ? `<div class="tip-gone">所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到。</div>` : ""}
-        <div class="desc">${richText(info.tooltip || info.desc) || "（沒有說明）"}</div>`;
+  function augTipHTML(id, champKey) {
+    const info = state.augs[id];
+    if (!info) return null;
+    const build = augBuild(id, champKey);
+    return [`aug-tip r${info.rarity}`, `
+      <div class="tip-head"><img src="${esc(info.icon)}" alt=""><b>${esc(info.name)}</b><span class="rar">${RARITY[info.rarity] || ""}</span></div>
+      ${isGone(info) ? `<div class="tip-gone">所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到。</div>` : ""}
+      <div class="desc">${richText(info.tooltip || info.desc) || "（沒有說明）"}</div>
+      ${build ? `<div class="tip-build">
+        <div class="tip-build-h">推薦出裝</div>
+        <div class="tip-items">${build.items.map(i => `<span><img src="${esc(itemImg(i))}" alt=""><small>${esc(itemName(i))}</small></span>`).join("")}</div>
+        ${build.note ? `<div class="tip-note">${esc(build.note)}</div>` : ""}
+        <div class="tip-src">來源：${esc(build.source.label)}（點「推薦出裝」標籤開啟）</div>
+      </div>` : ""}`];
+  }
+  function itemTipHTML(id) {
+    const it = state.items[id];
+    if (!it) return null;
+    return ["aug-tip item-tip", `
+      <div class="tip-head"><img src="${esc(it.image)}" alt=""><b>${esc(it.name)}</b>${it.gold ? `<span class="gold">${it.gold} 金</span>` : ""}</div>
+      ${it.plain ? `<div class="tip-plain">${esc(it.plain)}</div>` : ""}
+      <div class="desc">${richText(it.desc) || "（沒有說明）"}</div>`];
+  }
+  const SPELL_KEY = { P: "被動", Q: "Q", W: "W", E: "E", R: "R" };
+  function spellTipHTML(key) {
+    const c = state.cache[state.current];
+    const s = c && (c.spells || []).find(x => x.key === key);
+    if (!s) return null;
+    const facts = [s.cd && `冷卻 ${s.cd} 秒`, s.cost && `消耗 ${s.cost}`, s.range && `距離 ${s.range}`].filter(Boolean);
+    return ["aug-tip spell-tip", `
+      <div class="tip-head"><img src="${esc(s.image)}" alt=""><span class="skey">${SPELL_KEY[s.key] || s.key}</span><b>${esc(s.name)}</b></div>
+      ${facts.length ? `<div class="tip-facts">${facts.map(esc).join("<span>·</span>")}</div>` : ""}
+      <div class="desc">${richText(s.desc) || "（沒有說明）"}</div>`];
+  }
+  function tipHTML(el) {
+    const [kind, id] = el.dataset.tip.split(":");
+    if (kind === "aug") return augTipHTML(id, el.dataset.champ);
+    if (kind === "item") return itemTipHTML(id);
+    if (kind === "spell") return spellTipHTML(id);
+    return null;
+  }
+
+  function showAugTip(el, x, y) {
+    if (tipFor !== el) {
+      const t = state.index && tipHTML(el);
+      if (!t) return hideAugTip();
+      augTip.className = t[0];
+      augTip.innerHTML = t[1];
       augTip.hidden = false;
-      tipFor = row;
+      tipFor = el;
     }
     placeAugTip(x, y);
   }
@@ -214,17 +260,17 @@
     augTip.hidden = true;
     tipFor = null;
   }
-  const augRowOf = t => (t instanceof Element ? t.closest(".aug[data-id]") : null);
+  const tipTargetOf = t => (t instanceof Element ? t.closest("[data-tip]") : null);
   document.addEventListener("pointerdown", e => { lastPointer = e.pointerType || "mouse"; }, true);
   document.addEventListener("pointermove", e => {
     if (e.pointerType !== "mouse") return;
-    const row = augRowOf(e.target);
-    if (row) showAugTip(row, e.clientX, e.clientY); else hideAugTip();
+    const el = tipTargetOf(e.target);
+    if (el) showAugTip(el, e.clientX, e.clientY); else hideAugTip();
   });
   document.addEventListener("click", e => {
     if (lastPointer === "mouse") return;
-    const row = augRowOf(e.target);
-    if (row && row !== tipFor) showAugTip(row, e.clientX, e.clientY); else hideAugTip();
+    const el = tipTargetOf(e.target);
+    if (el && el !== tipFor) showAugTip(el, e.clientX, e.clientY); else hideAugTip();
   });
   document.documentElement.addEventListener("mouseleave", hideAugTip);
   window.addEventListener("scroll", hideAugTip, true);
@@ -375,6 +421,9 @@
           </div>
         </div>
         <div class="spacer"></div>
+        ${(c.spells || []).length ? `<div class="head-spells" aria-label="技能">${c.spells.map(s =>
+          `<div class="hs" data-tip="spell:${esc(s.key)}"><img src="${esc(s.image)}" alt="${esc(s.name)}"><span>${s.key === "P" ? "被動" : esc(s.key)}</span></div>`).join("")}</div>
+        <div class="spacer"></div>` : ""}
         <div class="toggles" role="group" aria-label="顯示的區塊">${SECTIONS.map(([k, l]) => {
           const on = show[k];
           const last = on && count === 1;
@@ -479,9 +528,9 @@
       list.innerHTML = `<div class="aug-grid">${rows.map(a => {
         const desc = settings.descMode === "off" ? "" :
           `<div class="desc">${richText(settings.descMode === "full" ? (a.info.tooltip || a.info.desc) : a.info.desc)}</div>`;
-        return `<div class="aug r${a.info.rarity} ${a.pop < 0.5 ? "dim" : ""}" data-id="${esc(a.id)}">
+        return `<div class="aug r${a.info.rarity} ${a.pop < 0.5 ? "dim" : ""}" data-tip="aug:${esc(a.id)}" data-champ="${esc(c.key)}">
           <img src="${esc(a.info.icon)}" alt="" loading="lazy">
-          <div class="name"><span class="tier t${a.tier}" title="OP.GG 評級">${a.tier}</span>${esc(a.info.name)}<span class="rar">${RARITY[a.info.rarity] || ""}</span>${isGone(a.info) ? `<span class="gone" title="所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到">可能已移除</span>` : ""}</div>
+          <div class="name"><span class="tier t${a.tier}" title="OP.GG 評級">${a.tier}</span>${esc(a.info.name)}<span class="rar">${RARITY[a.info.rarity] || ""}</span>${(b => b ? `<a class="has-build" href="${esc(b.source.url)}" target="_blank" rel="noopener" title="開啟推薦出裝的來源影片">推薦出裝 ↗</a>` : "")(augBuild(a.id, c.key))}${isGone(a.info) ? `<span class="gone" title="所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到">可能已移除</span>` : ""}</div>
           <div class="stats"><div>選用 ${augPct(a.pop)}</div>${a.pop >= RARE_POP
             ? `<div>表現 ${a.perf.toFixed(1)}</div>`
             : `<div title="選用率低於 ${RARE_POP}%，樣本太少，表現分數沒有參考價值">表現 —</div>`}</div>
@@ -495,7 +544,7 @@
   function renderCore(c) {
     $("#corePanel").innerHTML = `<h2>熱門核心組合 <small>前 3 名</small></h2><div class="panel-body">${
       c.core.length ? c.core.map(b => `<div class="combo">
-        <div class="icons">${b.ids.map(id => `<img src="${esc(itemImg(id))}" alt="${esc(itemName(id))}" title="${esc(itemName(id))}">`).join("<b>›</b>")}</div>
+        <div class="icons">${b.ids.map(id => `<img src="${esc(itemImg(id))}" alt="${esc(itemName(id))}" data-tip="item:${id}">`).join("<b>›</b>")}</div>
         <div class="nums"><div class="${winClass(b.win, b.play)}">勝率 ${pct(b.win)}</div><div>${pct(b.pick)} · ${b.play} 場</div></div>
       </div>`).join("") : `<div class="empty">沒有資料</div>`}</div>`;
   }
@@ -518,7 +567,7 @@
     const maxPick = Math.max(1, ...rows.map(r => r.pick));
     return `<table><thead><tr><th>裝備</th>${head}</tr></thead><tbody>${rows.map(r => `
       <tr class="${r.play < LOW_GAMES ? "dim" : ""}">
-        <td><div class="it"><img src="${esc(itemImg(r.id))}" alt="" loading="lazy"><span>${esc(itemName(r.id))}</span></div></td>
+        <td><div class="it" data-tip="item:${r.id}"><img src="${esc(itemImg(r.id))}" alt="" loading="lazy"><span>${esc(itemName(r.id))}</span></div></td>
         <td class="pick">${pct(r.pick)}<i style="width:${(r.pick / maxPick * 48).toFixed(0)}px"></i></td>
         <td class="${winClass(r.win, r.play)}">${pct(r.win)}</td>
         ${sortable ? `<td class="lb">${pct(r.lb)}</td>` : ""}
@@ -552,7 +601,7 @@
     const rows = c.starters.slice(0, 3);
     $("#starterPanel").innerHTML = `<h2>起始裝備 <small>前 3 名</small></h2><div class="panel-body">${
       rows.length ? rows.map(b => `<div class="combo">
-        <div class="icons">${b.ids.map(id => `<img src="${esc(itemImg(id))}" alt="${esc(itemName(id))}" title="${esc(itemName(id))}">`).join("")}</div>
+        <div class="icons">${b.ids.map(id => `<img src="${esc(itemImg(id))}" alt="${esc(itemName(id))}" data-tip="item:${id}">`).join("")}</div>
         <div class="nums"><div class="${winClass(b.win, b.play)}">勝率 ${pct(b.win)}</div><div>${pct(b.pick)} · ${b.play} 場</div></div>
       </div>`).join("") : `<div class="empty">沒有資料</div>`}</div>`;
   }
@@ -560,7 +609,8 @@
   // ---- 技能點法
   function renderSkills(c) {
     const sp = c.skills.spells || {};
-    const icon = k => sp[k] ? `<img src="${esc(sp[k].image)}" alt="${k}" title="${esc(k + " " + sp[k].name)}">` : `<b>${k}</b>`;
+    const hasTip = k => (c.spells || []).some(s => s.key === k);
+    const icon = k => sp[k] ? `<img src="${esc(sp[k].image)}" alt="${k}" ${hasTip(k) ? `data-tip="spell:${k}"` : `title="${esc(k + " " + sp[k].name)}"`}>` : `<b>${k}</b>`;
     const grid = order => {
       const cells = ["Q", "W", "E", "R"].map(k => `<div class="k">${k}</div>` +
         [...Array(15)].map((_, i) => `<div class="${order[i] === k ? `on ${k}` : ""}">${i + 1}</div>`).join("")).join("");
