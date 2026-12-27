@@ -233,6 +233,30 @@ main { flex: 1; min-height: 0; }
 .aug-tip .tip-facts { color: var(--muted); font-size: 12px; margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
 .desc .k-stats { color: var(--text); }
 .desc .k-passive, .desc .k-active, .desc .k-raritylegendary { color: #f0c200; font-weight: 600; }
+.aug-tip .tip-build-h small { color: var(--muted); font-weight: 400; font-size: 11px; }
+.rec { padding: 8px 2px; border-bottom: 1px solid #222632; }
+.rec:last-child { border-bottom: 0; }
+.rec-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rec-head img { width: 30px; height: 30px; border-radius: 6px; border: 2px solid var(--line); }
+.rec.r1 .rec-head img { border-color: var(--silver); }
+.rec.r4 .rec-head img { border-color: var(--goldtier); }
+.rec.r8 .rec-head img { border-color: var(--prism); }
+.rec-head .verdict { font-size: 12px; padding: 0 6px; border-radius: 4px; border: 1px solid; }
+.verdict.good { color: var(--good-2); border-color: #2f5a45; }
+.verdict.ok { color: var(--muted); border-color: var(--line); }
+.verdict.bad { color: var(--bad-2); border-color: #5a3438; }
+.rec-head .rec-pop { margin-left: auto; color: var(--muted); font-size: 12px; }
+.rec-items { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px 38px; }
+.rec-items .ri { width: 60px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rec-items .ri img { width: 36px; height: 36px; border-radius: 5px; border: 1px solid var(--line); }
+.rec-items .ri span { font-size: 11px; line-height: 1.25; text-align: center; color: #c9cfdb; }
+.rec-note { margin: 6px 0 0 38px; font-size: 13px; color: #c9cfdb; line-height: 1.5; }
+.rec-note.muted { color: var(--muted); }
+.rec-src { margin: 4px 0 0 38px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; }
+.rec-src a { color: var(--muted); text-decoration: none; }
+.rec-src a:hover { color: var(--accent); }
+.compact .rec-items .ri { width: 48px; }
+.compact .rec-items .ri img { width: 28px; height: 28px; }
 .aug-tip .desc { color: #c9cfdb; font-size: 13px; line-height: 1.55; }
 td.lb { color: var(--muted); }
 

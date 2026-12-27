@@ -207,7 +207,7 @@ def champion_ids(ver):
 
 
 def fetch_spells(cid, ver):
-    """英雄的被動與 Q/W/E/R：名稱、圖示、說明、冷卻、消耗、距離。"""
+    """英雄的定位（例如 ["Fighter", "Tank"]），以及被動與 Q/W/E/R：名稱、圖示、說明、冷卻、消耗、距離。"""
     d = json.loads(fetch(f"{DDRAGON}/cdn/{ver}/data/zh_TW/champion/{cid}.json"))["data"][cid]
     img = f"{DDRAGON}/cdn/{ver}/img"
     p = d["passive"]
@@ -229,7 +229,7 @@ def fetch_spells(cid, ver):
             "cost": cost,
             "range": "" if rng in ("self", "25000", "0") else rng,
         })
-    return spells
+    return d.get("tags") or [], spells
 
 
 def parse_skills(html):
@@ -316,17 +316,17 @@ def main():
             time.sleep(args.delay)
             sk = parse_skills(fetch(f"{BASE}/{key}/skills"))
             time.sleep(args.delay)
-            spells = []
+            roles, spells = [], []
             if key in cids:
                 try:
-                    spells = fetch_spells(cids[key], ver)
+                    roles, spells = fetch_spells(cids[key], ver)
                 except Exception as e:  # noqa: BLE001
                     print(f"  {key} 技能說明讀取失敗：{e}", flush=True)
             # 由「場數 ÷ 選用率」推算這隻英雄的總場數
             top = max(it["items"], key=lambda r: r["play"], default=None)
             games = round(top["play"] * 100 / top["pick"]) if top and top["pick"] else None
             write_json(os.path.join(out, "champions", f"{key}.json"), {
-                **c, **it, "augments": au, "skills": sk, "spells": spells, "sample": games,
+                **c, **it, "augments": au, "skills": sk, "roles": roles, "spells": spells, "sample": games,
             })
             c["sample"] = games
             print(f"[{i}/{len(targets)}] {c['name']} ({key}) 符文 {len(au)}、裝備 {len(it['items'])}", flush=True)

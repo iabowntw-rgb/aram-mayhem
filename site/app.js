@@ -136,10 +136,15 @@
   const itemImg = id => state.items[id]?.image || "";
   const itemName = id => state.items[id]?.name || `#${id}`;
   // 這隻英雄拿到這個符文時的推薦出裝（builds.js）
+  const ROLE_NAME = { Fighter: "鬥士", Assassin: "刺客", Marksman: "射手", Mage: "法師", Tank: "坦克", Support: "輔助" };
+  // 這隻英雄拿到這個符文時的推薦出裝（builds.js）：先找指定英雄，再找英雄的第一個定位
   const augBuild = (augId, champKey) => {
     const b = (window.AUG_BUILDS || {})[augId];
-    const champ = b && b.champs[champKey];
-    return champ ? { ...champ, source: b.source } : null;
+    if (!b) return null;
+    const own = (b.champs || {})[champKey];
+    const role = ((state.cache[champKey] || {}).roles || [])[0];
+    const pick = own || (role && (b.roles || {})[role]);
+    return pick ? { ...pick, sources: b.sources || [], role: own ? null : role } : null;
   };
 
   // 把 OP.GG 說明裡的遊戲標籤轉成安全的 HTML：只保留文字、換行與上色用的 span
@@ -197,10 +202,10 @@
       ${isGone(info) ? `<div class="tip-gone">所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到。</div>` : ""}
       <div class="desc">${richText(info.tooltip || info.desc) || "（沒有說明）"}</div>
       ${build ? `<div class="tip-build">
-        <div class="tip-build-h">推薦出裝</div>
-        <div class="tip-items">${build.items.map(i => `<span><img src="${esc(itemImg(i))}" alt=""><small>${esc(itemName(i))}</small></span>`).join("")}</div>
-        ${build.note ? `<div class="tip-note">${esc(build.note)}</div>` : ""}
-        <div class="tip-src">來源：${esc(build.source.label)}（點「推薦出裝」標籤開啟）</div>
+        <div class="tip-build-h">推薦出裝 <small>（來源連結在「符文推薦出裝」區塊）</small></div>
+        ${build.items.length ? `<div class="tip-items">${build.items.map(i => `<span><img src="${esc(itemImg(i))}" alt=""><small>${esc(itemName(i))}</small></span>`).join("")}</div>` : ""}
+        ${build.note ? `<div class="tip-note">${build.role ? `${ROLE_NAME[build.role] || build.role}：` : ""}${esc(build.note)}</div>` : ""}
+        <div class="tip-src">來源：${build.sources.map(x => esc(x.label)).join("、")}</div>
       </div>` : ""}`];
   }
   function itemTipHTML(id) {
@@ -444,7 +449,7 @@
       save(); renderChamp(c);
     });
     if (show.aug) renderAugments(c);
-    if (show.item) { renderCore(c); renderItems(c); renderBoots(c); renderStarters(c); }
+    if (show.item) { renderRec(c); renderItems(c); renderBoots(c); renderStarters(c); }
     if (show.skill) renderSkills(c);
   }
 
@@ -530,7 +535,7 @@
           `<div class="desc">${richText(settings.descMode === "full" ? (a.info.tooltip || a.info.desc) : a.info.desc)}</div>`;
         return `<div class="aug r${a.info.rarity} ${a.pop < 0.5 ? "dim" : ""}" data-tip="aug:${esc(a.id)}" data-champ="${esc(c.key)}">
           <img src="${esc(a.info.icon)}" alt="" loading="lazy">
-          <div class="name"><span class="tier t${a.tier}" title="OP.GG 評級">${a.tier}</span>${esc(a.info.name)}<span class="rar">${RARITY[a.info.rarity] || ""}</span>${(b => b ? `<a class="has-build" href="${esc(b.source.url)}" target="_blank" rel="noopener" title="開啟推薦出裝的來源影片">推薦出裝 ↗</a>` : "")(augBuild(a.id, c.key))}${isGone(a.info) ? `<span class="gone" title="所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到">可能已移除</span>` : ""}</div>
+          <div class="name"><span class="tier t${a.tier}" title="OP.GG 評級">${a.tier}</span>${esc(a.info.name)}<span class="rar">${RARITY[a.info.rarity] || ""}</span>${(b => b && b.sources[0] ? `<a class="has-build" href="${esc(b.sources[0].url)}" target="_blank" rel="noopener" title="開啟推薦出裝的來源影片">推薦出裝 ↗</a>` : "")(augBuild(a.id, c.key))}${isGone(a.info) ? `<span class="gone" title="所有英雄的選用率都低於 ${RARE_POP}%，這個版本可能已經選不到">可能已移除</span>` : ""}</div>
           <div class="stats"><div>選用 ${augPct(a.pop)}</div>${a.pop >= RARE_POP
             ? `<div>表現 ${a.perf.toFixed(1)}</div>`
             : `<div title="選用率低於 ${RARE_POP}%，樣本太少，表現分數沒有參考價值">表現 —</div>`}</div>
@@ -540,13 +545,30 @@
     drawList();
   }
 
-  // ---- 核心組合（前 3）
-  function renderCore(c) {
-    $("#corePanel").innerHTML = `<h2>熱門核心組合 <small>前 3 名</small></h2><div class="panel-body">${
-      c.core.length ? c.core.map(b => `<div class="combo">
-        <div class="icons">${b.ids.map(id => `<img src="${esc(itemImg(id))}" alt="${esc(itemName(id))}" data-tip="item:${id}">`).join("<b>›</b>")}</div>
-        <div class="nums"><div class="${winClass(b.win, b.play)}">勝率 ${pct(b.win)}</div><div>${pct(b.pick)} · ${b.play} 場</div></div>
-      </div>`).join("") : `<div class="empty">沒有資料</div>`}</div>`;
+  // ---- 符文推薦出裝（builds.js 裡的每個符文一張卡）
+  // OP.GG 評級 0～1 視為強、2 普通、3 以上收益不佳
+  const augVerdict = tier => tier == null ? null : tier <= 1 ? ["good", "OP.GG 評級高"] : tier === 2 ? ["ok", "收益普通"] : ["bad", "收益不佳"];
+  function renderRec(c) {
+    const cards = Object.keys(window.AUG_BUILDS || {}).map(id => {
+      const info = state.augs[id];
+      if (!info) return "";
+      const row = c.augments.find(a => String(a.id) === id);
+      const build = augBuild(id, c.key);
+      const v = augVerdict(row && row.tier);
+      const body = build ? `
+          ${build.items.length ? `<div class="rec-items">${build.items.map(i => `<div class="ri" data-tip="item:${i}"><img src="${esc(itemImg(i))}" alt=""><span>${esc(itemName(i))}</span></div>`).join("")}</div>` : ""}
+          ${build.note ? `<div class="rec-note">${build.role ? `<b>${ROLE_NAME[build.role] || build.role}</b>：` : ""}${esc(build.note)}</div>` : ""}
+          <div class="rec-src">${build.sources.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)} ↗</a>`).join("")}</div>`
+        : `<div class="rec-note muted">${v && v[0] === "bad" ? `${esc(info.name)}對這隻英雄收益不佳。` : "尚無推薦出裝。"}</div>`;
+      return `<div class="rec r${info.rarity}">
+        <div class="rec-head" data-tip="aug:${esc(id)}" data-champ="${esc(c.key)}">
+          <img src="${esc(info.icon)}" alt=""><b>${esc(info.name)}</b>
+          ${row ? `<span class="tier t${row.tier}" title="OP.GG 評級">${row.tier}</span>` : ""}
+          ${v ? `<span class="verdict ${v[0]}">${v[1]}</span>` : ""}
+          ${row ? `<span class="rec-pop">選用 ${augPct(row.pop)}</span>` : ""}
+        </div>${body}</div>`;
+    }).join("");
+    $("#corePanel").innerHTML = `<h2>符文推薦出裝</h2><div class="panel-body">${cards || `<div class="empty">沒有資料</div>`}</div>`;
   }
 
   // ---- 單件裝備（可排序）
