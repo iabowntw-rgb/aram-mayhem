@@ -17,11 +17,11 @@
     hideRare: true,      // 隱藏選用率低於 RARE_POP 的符文
     itemSort: "pick",    // pick | win | play
     minGames: 1,
-    show: { aug: true, item: true, skill: true },
+    show: { aug: true, item: true, skill: false },
     side: "center",      // 主螢幕位置：left（介面靠左）| right（靠右並左右鏡像）| center
     width: "full",       // narrow | medium | full
     scale: "m",          // s | m | l
-    compact: false,      // 精簡模式
+    compact: true,       // 精簡模式
     favs: [],
     recent: [],
   };
